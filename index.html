@@ -918,26 +918,31 @@ document.addEventListener("mouseout",e=>{if(e.target.closest("[data-tip]"))tip.s
 $("#cur").innerHTML=CURRENCIES.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join("");
 /* ---------- remember where you were ---------- */
 const UIKEY="money-tracker-ui-v1";let uiReady=false,uiT;
-function saveUI(){try{localStorage.setItem(UIKEY,JSON.stringify({day:todayStr(),tab,ym,rFrom,rTo,combo:[...combo],txType,txFilter,hSearch,hType,hRange,incDate,y:Math.round(window.scrollY||0)}))}catch(e){}}
-function loadUI(){
-  try{
-    const u=JSON.parse(localStorage.getItem(UIKEY)||"null");if(!u)return null;
-    if(["overview","tx","income","history","debts","savings"].includes(u.tab))tab=u.tab;
-    if(u.day===todayStr()&&/^\d{4}-\d{2}$/.test(u.ym||""))ym=u.ym;
-    rFrom=/^\d{4}-\d{2}-\d{2}$/.test(u.rFrom||"")?u.rFrom:"";rTo=/^\d{4}-\d{2}-\d{2}$/.test(u.rTo||"")?u.rTo:"";
-    combo=new Set(Array.isArray(u.combo)?u.combo:[]);
-    if(u.txType in TX_LABEL)txType=u.txType;
-    if(typeof u.txFilter==="string")txFilter=u.txFilter;
-    if(typeof u.hSearch==="string")hSearch=u.hSearch;
-    if(typeof u.hType==="string")hType=u.hType;
-    if(typeof u.hRange==="string")hRange=u.hRange;
-    if(typeof u.incDate==="string")incDate=u.incDate;
-    return u;
-  }catch(e){return null}
+let uiRef=null,cloudUI=null,uiCT;
+function saveUI(now){
+  const o={at:Date.now(),day:todayStr(),tab,ym,rFrom,rTo,combo:[...combo],txType,txFilter,hSearch,hType,hRange,incDate,y:Math.round(window.scrollY||0)};
+  try{localStorage.setItem(UIKEY,JSON.stringify(o))}catch(e){}
+  if(!uiRef)return;
+  clearTimeout(uiCT);
+  const go=()=>{try{Promise.resolve(uiRef.set({json:JSON.stringify(o),updated:o.at})).catch(()=>{})}catch(e){}};
+  if(now)go();else uiCT=setTimeout(go,500);
 }
+function applyUI(u){
+  if(["overview","tx","income","history","debts","savings"].includes(u.tab))tab=u.tab;
+  if(u.day===todayStr()&&/^\d{4}-\d{2}$/.test(u.ym||""))ym=u.ym;
+  rFrom=/^\d{4}-\d{2}-\d{2}$/.test(u.rFrom||"")?u.rFrom:"";rTo=/^\d{4}-\d{2}-\d{2}$/.test(u.rTo||"")?u.rTo:"";
+  combo=new Set(Array.isArray(u.combo)?u.combo:[]);
+  if(u.txType in TX_LABEL)txType=u.txType;
+  if(typeof u.txFilter==="string")txFilter=u.txFilter;
+  if(typeof u.hSearch==="string")hSearch=u.hSearch;
+  if(typeof u.hType==="string")hType=u.hType;
+  if(typeof u.hRange==="string")hRange=u.hRange;
+  if(typeof u.incDate==="string")incDate=u.incDate;
+}
+function loadUI(){try{const u=JSON.parse(localStorage.getItem(UIKEY)||"null");if(!u)return null;applyUI(u);return u}catch(e){return null}}
 window.addEventListener("scroll",()=>{clearTimeout(uiT);uiT=setTimeout(()=>{if(uiReady)saveUI()},250)},{passive:true});
-window.addEventListener("pagehide",()=>{if(uiReady)saveUI()});
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&uiReady)saveUI()});
+window.addEventListener("pagehide",()=>{if(uiReady)saveUI(true)});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&uiReady)saveUI(true)});
 const _ui=loadUI();
 const local=loadLocal();if(local)S=normalize(local);
 setStatus();render();
