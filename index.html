@@ -121,6 +121,7 @@ th:first-child,td:first-child{text-align:left}
     <button role="tab" data-tab="tx" aria-selected="false">Spending &amp; income</button>
     <button role="tab" data-tab="income" aria-selected="false">Income tracker</button>
     <button role="tab" data-tab="history" aria-selected="false">History</button>
+    <button role="tab" data-tab="summary" aria-selected="false">Summary</button>
     <button role="tab" data-tab="debts" aria-selected="false">Debts &amp; loans</button>
     <button role="tab" data-tab="savings" aria-selected="false">Savings &amp; assets</button>
   </nav>
@@ -176,6 +177,8 @@ const shortMonth=m=>{const [y,mo]=m.split("-").map(Number);return new Date(y,mo-
 const shiftMonth=(m,d)=>{const [y,mo]=m.split("-").map(Number);const dt=new Date(y,mo-1+d,1);return dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")};
 const fmtDate=d=>{const [y,m,dd]=d.split("-").map(Number);return new Date(y,m-1,dd).toLocaleDateString(undefined,{month:"short",day:"numeric"})};
 const sum=a=>a.reduce((x,y)=>x+y,0);
+const fmtTime=t=>t&&t.at>0?new Date(t.at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):"";
+const fmtDT=t=>fmtDate(t.date)+(fmtTime(t)?" · "+fmtTime(t):"");
 const LEGACY_CATS=["Housing","Food","Transport","Bills","Shopping","Health","Fun","Other"];
 const allCats=()=>[...EXP_CATS.map(c=>c[0]),...(S.cats||[])];
 const catColor=c=>{
@@ -244,8 +247,8 @@ function render(){
   $("#monthLabel").textContent=monthName(ym);
   document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
   const v=$("#view");
-  v.innerHTML=tab==="overview"?viewOverview():tab==="tx"?viewTx():tab==="income"?viewIncome():tab==="history"?viewHistory():tab==="debts"?viewDebts():viewSavings();
-  document.querySelector(".month").style.visibility=(tab==="history"||tab==="income"||(tab==="overview"&&rActive()))?"hidden":"visible";
+  v.innerHTML=tab==="overview"?viewOverview():tab==="tx"?viewTx():tab==="income"?viewIncome():tab==="history"?viewHistory():tab==="summary"?viewSummary():tab==="debts"?viewDebts():viewSavings();
+  document.querySelector(".month").style.visibility=(tab==="history"||tab==="income"||tab==="summary"||(tab==="overview"&&rActive()))?"hidden":"visible";
   $("#cur").value=S.cur;
   if(uiReady)saveUI();
 }
@@ -430,7 +433,7 @@ function viewTx(){
     const color=t.type==="income"?"var(--s1)":t.type==="debt"?"var(--s7)":sv?"var(--s3)":catColor(t.category);
     const title=t.type==="debt"?"Paid "+t.category:sv?(t.amount>=0?"Saved to ":"Taken from ")+t.category:t.category;
     return `<div class="item"><span class="dot" style="background:${color}"></span>
-      <div class="grow"><div class="t">${esc(title)}${t.note?` <span class="note">· ${esc(t.note)}</span>`:""}</div><div class="m">${esc(fmtDate(t.date))}</div></div>
+      <div class="grow"><div class="t">${esc(title)}${t.note?` <span class="note">· ${esc(t.note)}</span>`:""}</div><div class="m">${esc(fmtDT(t))}</div></div>
       <div class="amt ${income?"pos":"neg"}">${income?"+":sv&&t.amount<0?"+":"−"}${esc(fmt(Math.abs(t.amount)))}</div>
       <button class="ghost danger" data-deltx="${t.id}">${confirmId===t.id?"Sure?":"Delete"}</button></div>`}).join("")}</div>`;
   h+=`</div>`;
@@ -489,7 +492,7 @@ function dayList(inc,items){
   const days=[];
   items.forEach(t=>{let d=days[days.length-1];if(!d||d.date!==t.date){d={date:t.date,list:[],tot:0};days.push(d)}d.list.push(t);d.tot+=t.amount});
   const label=s=>{const [y,m,dd]=s.split("-").map(Number);return new Date(y,m-1,dd).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})};
-  return days.map(d=>`<div class="mh"><b>${esc(label(d.date))}</b><span class="note">Spent ${esc(fmt(d.tot))}</span></div><div class="list">${d.list.map(t=>`<div class="item"><span class="dot" style="background:${txDot(t)}"></span><div class="grow"><div class="t">${esc(t.note||txTitle(t))}</div><div class="m">${esc(txTitle(t))} · left ${esc(fmt(after[t.id]))}</div></div><div class="amt">−${esc(fmt(t.amount))}</div></div>`).join("")}</div>`).join("");
+  return days.map(d=>`<div class="mh"><b>${esc(label(d.date))}</b><span class="note">Spent ${esc(fmt(d.tot))}</span></div><div class="list">${d.list.map(t=>`<div class="item"><span class="dot" style="background:${txDot(t)}"></span><div class="grow"><div class="t">${esc(t.note||txTitle(t))}</div><div class="m">${esc(fmtTime(t)?fmtTime(t)+" · ":"")}${esc(txTitle(t))} · left ${esc(fmt(after[t.id]))}</div></div><div class="amt">−${esc(fmt(t.amount))}</div></div>`).join("")}</div>`).join("");
 }
 let combo=new Set();
 document.addEventListener("change",ev=>{const id=ev.target.dataset&&ev.target.dataset.combo;if(id){if(ev.target.checked)combo.add(id);else combo.delete(id);render()}});
@@ -522,7 +525,7 @@ function viewIncome(){
   const un=byNewest(S.tx.filter(t=>!t.from&&LINKED(t)&&(!incDate||t.date===incDate)));
   if(un.length){
     const opts=`<option value="">Link to an income…</option>`+L.map(i=>`<option value="${i.id}">${esc(incLabel(i))}</option>`).join("");
-    h+=`<div class="card"><h2>Not linked to an income (${un.length})</h2><div class="note" style="margin-bottom:6px">Choose which income each one was paid from so it counts above.</div><div class="list">${un.slice(0,60).map(t=>`<div class="item" style="flex-wrap:wrap"><span class="dot" style="background:${txDot(t)}"></span><div class="grow"><div class="t">${esc(t.note||txTitle(t))}</div><div class="m">${esc(fmtDate(t.date))} · ${esc(txTitle(t))}</div></div><div class="amt">−${esc(fmt(t.amount))}</div><select data-assign="${t.id}" aria-label="Link to an income" style="width:100%">${opts}</select></div>`).join("")}</div>${un.length>60?`<div class="note">Showing the newest 60.</div>`:""}</div>`;
+    h+=`<div class="card"><h2>Not linked to an income (${un.length})</h2><div class="note" style="margin-bottom:6px">Choose which income each one was paid from so it counts above.</div><div class="list">${un.slice(0,60).map(t=>`<div class="item" style="flex-wrap:wrap"><span class="dot" style="background:${txDot(t)}"></span><div class="grow"><div class="t">${esc(t.note||txTitle(t))}</div><div class="m">${esc(fmtDT(t))} · ${esc(txTitle(t))}</div></div><div class="amt">−${esc(fmt(t.amount))}</div><select data-assign="${t.id}" aria-label="Link to an income" style="width:100%">${opts}</select></div>`).join("")}</div>${un.length>60?`<div class="note">Showing the newest 60.</div>`:""}</div>`;
   }
   return h;
 }
@@ -582,6 +585,115 @@ document.addEventListener("submit",ev=>{
 });
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&pwAction)closePw()});
 
+/* ----- weekly / monthly summary ----- */
+let sumMode="week",sumRef=todayStr();
+const dstr=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const pdate=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+function sumRange(){
+  const d=pdate(sumRef);
+  if(sumMode==="month")return [dstr(new Date(d.getFullYear(),d.getMonth(),1)),dstr(new Date(d.getFullYear(),d.getMonth()+1,0))];
+  const a=new Date(d.getFullYear(),d.getMonth(),d.getDate()-((d.getDay()+6)%7));
+  return [dstr(a),dstr(new Date(a.getFullYear(),a.getMonth(),a.getDate()+6))];
+}
+function sumShift(n){
+  const d=pdate(sumRef);
+  sumRef=dstr(sumMode==="month"?new Date(d.getFullYear(),d.getMonth()+n,1):new Date(d.getFullYear(),d.getMonth(),d.getDate()+7*n));
+}
+function sumData(){
+  const [a,b]=sumRange();
+  const t=S.tx.filter(x=>x.date>=a&&x.date<=b&&x.type!=="setup");
+  const by=ty=>sum(t.filter(x=>x.type===ty).map(x=>x.amount));
+  const income=by("income"),spent=by("expense"),debt=by("debt"),saved=by("saving");
+  const cat={},pay={};
+  t.filter(x=>x.type==="expense").forEach(x=>{cat[x.category]=(cat[x.category]||0)+x.amount});
+  t.filter(x=>x.type==="debt").forEach(x=>{pay[x.category]=(pay[x.category]||0)+(x.applied??x.amount)});
+  const desc=(p,q)=>q[1]-p[1];
+  return {a,b,income,spent,debt,saved,left:income-spent-debt-saved,
+    title:sumMode==="week"?"Weekly summary":"Monthly summary",
+    label:sumMode==="week"?longDate(a)+" – "+longDate(b):monthName(a.slice(0,7)),
+    cats:Object.entries(cat).sort(desc),pays:Object.entries(pay).sort(desc),
+    biggest:t.filter(x=>x.type==="expense").sort((p,q)=>q.amount-p.amount).slice(0,5),count:t.length};
+}
+function viewSummary(){
+  const D=sumData();
+  let h=`<div class="card" style="margin-bottom:12px"><div class="seg">${[["week","Weekly"],["month","Monthly"]].map(([k,l])=>`<button data-sm="${k}" aria-pressed="${sumMode===k}">${l}</button>`).join("")}</div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button data-ss="-1" aria-label="Previous">‹</button><b style="flex:1;min-width:180px;text-align:center">${esc(D.label)}</b><button data-ss="1" aria-label="Next">›</button><button data-sthis="1">${sumMode==="week"?"This week":"This month"}</button></div></div>`;
+  h+=`<div class="grid cards">${kpi("Income",fmt(D.income),"",D.income?"pos":"")}${kpi("Spent",fmt(D.spent))}${kpi("Debt payments",fmt(D.debt))}${kpi("Saved (net)",fmt(D.saved))}${kpi(D.left<0?"Overspent":"Left over",fmt(Math.abs(D.left)),"",D.left<0?"neg":"")}</div>`;
+  if(!D.count)h+=`<div class="card empty" style="margin-top:12px">Nothing recorded in this period.</div>`;
+  if(D.cats.length){const mx=D.cats[0][1]||1;h+=`<div class="card" style="margin-top:12px"><h2>Spending by category</h2>${D.cats.map(([c,a])=>`<div class="catrow"><span>${esc(c)}</span><div class="bar"><i style="width:${a/mx*100}%;background:${catColor(c)}"></i></div><span class="a">${esc(fmt(a,{whole:1}))}</span></div>`).join("")}</div>`}
+  if(D.pays.length)h+=`<div class="card" style="margin-top:12px"><h2>Debt payments</h2><div class="list">${D.pays.map(([n,a])=>`<div class="item"><span class="dot" style="background:var(--s7)"></span><div class="grow"><div class="t">${esc(n)}</div></div><div class="amt">${esc(fmt(a))}</div></div>`).join("")}</div></div>`;
+  if(D.biggest.length)h+=`<div class="card" style="margin-top:12px"><h2>Biggest expenses</h2><div class="list">${D.biggest.map(t=>`<div class="item"><span class="dot" style="background:${catColor(t.category)}"></span><div class="grow"><div class="t">${esc(t.note||t.category)}</div><div class="m">${esc(fmtDT(t))} · ${esc(t.category)}</div></div><div class="amt">${esc(fmt(t.amount))}</div></div>`).join("")}</div></div>`;
+  h+=`<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="primary" id="sumImg">Download summary as image</button><span class="note" id="sumMsg"></span></div>`;
+  return h;
+}
+function cvColor(name){
+  const m=String(catColor(name)).match(/--s\d/);
+  return (m&&getComputedStyle(document.documentElement).getPropertyValue(m[0]).trim())||"#257de0";
+}
+function drawSummary(D){
+  const W=1080,P=48,F=(w,s)=>w+" "+s+'px "Inter","Segoe UI",Roboto,Arial,sans-serif';
+  const cats=D.cats.slice(0,6),pays=D.pays.slice(0,6),big=D.biggest;
+  const sec=n=>n?60+n*56+20:0;
+  const H=170+32+3*136+sec(cats.length)+sec(pays.length)+sec(big.length)+(D.count?0:90)+90;
+  const c=document.createElement("canvas");c.width=W;c.height=H;
+  const x=c.getContext("2d");
+  const rr=(a,b,w,h,r)=>{x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()};
+  const fit=(s,mw)=>{s=String(s);if(x.measureText(s).width<=mw)return s;while(s.length>1&&x.measureText(s+"…").width>mw)s=s.slice(0,-1);return s+"…"};
+  x.fillStyle="#f6f7f9";x.fillRect(0,0,W,H);
+  x.fillStyle="#1f4aa8";x.fillRect(0,0,W,170);
+  x.fillStyle="#ffffff";x.textBaseline="alphabetic";x.textAlign="left";
+  x.font=F("700",46);x.fillText(D.title,P,86);
+  x.globalAlpha=.85;x.font=F("500",28);x.fillText(D.label,P,134);x.globalAlpha=1;
+  let y=202;
+  const box=(a,b,w,lab,val,col)=>{
+    rr(a,b,w,120,16);x.fillStyle="#ffffff";x.fill();x.strokeStyle="#e3e6eb";x.lineWidth=2;x.stroke();
+    x.fillStyle="#5b6676";x.font=F("600",21);x.fillText(lab.toUpperCase(),a+24,b+40);
+    x.fillStyle=col||"#1a2433";x.font=F("700",38);x.fillText(fit(val,w-48),a+24,b+92);
+  };
+  const hw=(W-2*P-16)/2;
+  box(P,y,hw,"Income",fmt(D.income),"#0b7a2a");box(P+hw+16,y,hw,"Spent",fmt(D.spent));y+=136;
+  box(P,y,hw,"Debt payments",fmt(D.debt));box(P+hw+16,y,hw,"Saved (net)",fmt(D.saved));y+=136;
+  box(P,y,W-2*P,D.left<0?"Overspent":"Left over",fmt(Math.abs(D.left)),D.left<0?"#b3261e":"#1f4aa8");y+=136;
+  const head=t=>{x.fillStyle="#1a2433";x.font=F("700",30);x.fillText(t,P,y+34);y+=60};
+  const row=(l,r,sub)=>{x.fillStyle="#1a2433";x.font=F("500",26);x.fillText(fit(l,W-2*P-260),P,y+34);x.font=F("600",26);x.textAlign="right";x.fillText(r,W-P,y+34);x.textAlign="left";y+=56};
+  if(!D.count){x.fillStyle="#5b6676";x.font=F("500",28);x.fillText("Nothing recorded in this period.",P,y+40);y+=90}
+  if(cats.length){
+    head("Spending by category");const mx=cats[0][1]||1;
+    cats.forEach(([n,a])=>{
+      x.fillStyle="#1a2433";x.font=F("500",26);x.fillText(fit(n,250),P,y+34);
+      const bx=P+270,bw=W-2*P-270-200;
+      rr(bx,y+14,bw,22,11);x.fillStyle="#e9eff6";x.fill();
+      rr(bx,y+14,Math.max(22,bw*a/mx),22,11);x.fillStyle=cvColor(n);x.fill();
+      x.fillStyle="#1a2433";x.font=F("600",26);x.textAlign="right";x.fillText(fmt(a,{whole:1}),W-P,y+34);x.textAlign="left";y+=56;
+    });y+=20;
+  }
+  if(pays.length){head("Debt payments");pays.forEach(([n,a])=>row(n,fmt(a)));y+=20}
+  if(big.length){head("Biggest expenses");big.forEach(t=>row(fmtDT(t)+" · "+(t.note||t.category),fmt(t.amount)));y+=20}
+  x.fillStyle="#8a94a3";x.font=F("500",22);x.textAlign="center";
+  x.fillText("Personal Finance Tracker · made "+longDate(todayStr()),W/2,H-36);
+  return c;
+}
+async function saveBlob(blob,name){
+  try{const dl=await claude.use("downloads");if(dl){await dl.save({filename:name,data:blob});return true}}catch(e){if(e&&e.code==="declined")return false}
+  const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);
+  return true;
+}
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("button");if(!b)return;const d=b.dataset;
+  if(d.sm){sumMode=d.sm;render();return}
+  if(d.ss){sumShift(parseInt(d.ss,10));render();return}
+  if(d.sthis){sumRef=todayStr();render();return}
+  if(b.id==="sumImg"){
+    const D=sumData(),msg=$("#sumMsg");
+    try{
+      drawSummary(D).toBlob(async bl=>{
+        if(!bl){if(msg)msg.textContent="Couldn’t make the image here.";return}
+        const ok=await saveBlob(bl,"summary-"+sumMode+"-"+D.a+".png");
+        const m=$("#sumMsg");if(m)m.textContent=ok?"Image ready.":"";
+      },"image/png");
+    }catch(e){if(msg)msg.textContent="Couldn’t make the image here."}
+  }
+});
 /* ----- history ----- */
 let hSearch="",hType="all",hRange="all";
 function txTitle(t){return t.type==="debt"?"Paid "+t.category:t.type==="saving"?(t.amount>=0?"Saved to ":"Taken from ")+t.category:t.category}
@@ -619,7 +731,7 @@ function histList(){
     }
     const income=t.type==="income",sv=t.type==="saving";
     h+=`<div class="item"><span class="dot" style="background:${txDot(t)}"></span>
-      <div class="grow"><div class="t">${esc(t.note||txTitle(t))}</div><div class="m">${esc(fmtDate(t.date))} · ${esc(txKind(t))}${t.note?" · "+esc(txTitle(t)):""}</div></div>
+      <div class="grow"><div class="t">${esc(t.note||txTitle(t))}</div><div class="m">${esc(fmtDT(t))} · ${esc(txKind(t))}${t.note?" · "+esc(txTitle(t)):""}</div></div>
       <div class="amt ${income?"pos":"neg"}">${t.type==="setup"?(t.amount<0?"−":"+"):income?"+":sv&&t.amount<0?"+":"−"}${esc(fmt(Math.abs(t.amount)))}</div>
       <button class="ghost danger" data-deltx="${t.id}">${confirmId===t.id?"Sure?":"Delete"}</button></div>`;
   });
@@ -638,8 +750,8 @@ function viewHistory(){
 function exportCsv(){
   const L=histFiltered();
   const q=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const rows=[["Date","Type","Category or account","Note","Amount ("+S.cur+")"].map(q).join(",")];
-  L.forEach(t=>rows.push([t.date,txKind(t),t.category,t.note||"",Math.abs(t.amount).toFixed(2)].map((v,i)=>i===4?v:q(v)).join(",")));
+  const rows=[["Date","Time","Type","Category or account","Note","Amount ("+S.cur+")"].map(q).join(",")];
+  L.forEach(t=>rows.push([t.date,fmtTime(t),txKind(t),t.category,t.note||"",Math.abs(t.amount).toFixed(2)].map((v,i)=>i===5?v:q(v)).join(",")));
   downloadText("transactions-"+todayStr()+".csv","\ufeff"+rows.join("\r\n"),"text/csv;charset=utf-8");
   flash("CSV downloaded.");
 }
@@ -657,7 +769,7 @@ function payList(d){
   if(!L.length)return `<div class="note" style="margin-top:8px">No payments recorded yet.</div>`;
   const tot=sum(L.map(t=>t.applied??t.amount));
   const wd=s=>{const [y,m,dd]=s.split("-").map(Number);return new Date(y,m-1,dd).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric",year:"numeric"})};
-  return `<details${L.length<=5?" open":""}><summary>Payments made · ${L.length} · ${esc(fmt(tot,{whole:1}))} paid · last ${esc(fmtDate(L[0].date))}</summary><div class="list">${L.map(t=>`<div class="item"><span class="dot" style="background:var(--s7)"></span><div class="grow"><div class="t">${esc(wd(t.date))}</div>${t.note?`<div class="m">${esc(t.note)}</div>`:""}</div><div class="amt">${esc(fmt(t.applied??t.amount))}</div></div>`).join("")}</div></details>`;
+  return `<details${L.length<=5?" open":""}><summary>Payments made · ${L.length} · ${esc(fmt(tot,{whole:1}))} paid · last ${esc(fmtDate(L[0].date))}</summary><div class="list">${L.map(t=>`<div class="item"><span class="dot" style="background:var(--s7)"></span><div class="grow"><div class="t">${esc(wd(t.date))}${fmtTime(t)?" · "+esc(fmtTime(t)):""}</div>${t.note?`<div class="m">${esc(t.note)}</div>`:""}</div><div class="amt">${esc(fmt(t.applied??t.amount))}</div></div>`).join("")}</div></details>`;
 }
 function viewDebts(){
   const e=editDebt?S.debts.find(d=>d.id===editDebt):null;
@@ -928,7 +1040,7 @@ function saveUI(now){
   if(now)go();else uiCT=setTimeout(go,500);
 }
 function applyUI(u){
-  if(["overview","tx","income","history","debts","savings"].includes(u.tab))tab=u.tab;
+  if(["overview","tx","income","history","summary","debts","savings"].includes(u.tab))tab=u.tab;
   if(u.day===todayStr()&&/^\d{4}-\d{2}$/.test(u.ym||""))ym=u.ym;
   rFrom=/^\d{4}-\d{2}-\d{2}$/.test(u.rFrom||"")?u.rFrom:"";rTo=/^\d{4}-\d{2}-\d{2}$/.test(u.rTo||"")?u.rTo:"";
   combo=new Set(Array.isArray(u.combo)?u.combo:[]);
